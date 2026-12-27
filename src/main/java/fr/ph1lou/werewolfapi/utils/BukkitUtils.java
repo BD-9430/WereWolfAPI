@@ -132,6 +132,9 @@ public class BukkitUtils {
             } else {
                 final Method m = method;
                 executor = (listenerRef, event) -> {
+                    if (!eventClass.isInstance(event)) {
+                        return;
+                    }
                     try {
                         m.invoke(listenerRef, event);
                     } catch (InvocationTargetException e) {
