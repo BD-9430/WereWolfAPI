@@ -31,10 +31,21 @@ import java.util.Map;
 
 public class VersionUtils_1_13 extends VersionUtils_1_12 {
 
+    static final int PERMANENT_DURATION_THRESHOLD = 1_000_000_000;
+    private static final int INFINITE_DURATION = resolveInfiniteDuration();
+
+    private static int resolveInfiniteDuration() {
+        try {
+            return (int) PotionEffect.class.getField("INFINITE_DURATION").get(null);
+        } catch (ReflectiveOperationException ignored) {
+            return Integer.MAX_VALUE;
+        }
+    }
 
     @Override
     public void addPotionEffect(Player player, PotionEffectType type, int duration, int amplifier, boolean ambient, boolean particles, boolean icon) {
-        player.addPotionEffect(new PotionEffect(type, duration, amplifier, ambient, particles, icon));
+        int actualDuration = (duration >= PERMANENT_DURATION_THRESHOLD || duration == -1) ? INFINITE_DURATION : duration;
+        player.addPotionEffect(new PotionEffect(type, actualDuration, amplifier, ambient, particles, icon));
     }
 
     @Override

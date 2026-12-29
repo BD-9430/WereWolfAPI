@@ -25,7 +25,12 @@ public class VersionUtils_1_14 extends VersionUtils_1_13 {
         if (api == null) {
             throw new RuntimeException("WereWolfPlugin not loaded");
         }
-        world.addPluginChunkTicket(x, z, (Plugin) api);
+        Plugin plugin = (Plugin) api;
+        if (generation) {
+            world.addPluginChunkTicket(x, z, plugin);
+        } else {
+            world.removePluginChunkTicket(x, z, plugin);
+        }
     }
 }
 

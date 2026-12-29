@@ -6,8 +6,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
-import java.lang.reflect.InvocationTargetException;
-
 /**
  * Version independent spigot sounds.
  */
@@ -276,6 +274,7 @@ public enum Sound {
     private final String sound13;
     private final int version = BukkitUtils.loadServerVersion();
     private org.bukkit.Sound cachedSound = null;
+    private boolean soundMissing = false;
 
 
     Sound(String sound8, String sound912, String sound13) {
@@ -312,8 +311,10 @@ public enum Sound {
     }
 
     public void play(Location location, Player player, float volume, float pitch) {
-
-        player.playSound(location, getSound(), volume, pitch);
+        org.bukkit.Sound sound = getSound();
+        if (sound != null) {
+            player.playSound(location, sound, volume, pitch);
+        }
     }
 
     public void play(Player player, float volume, float pitch) {
@@ -322,25 +323,85 @@ public enum Sound {
     }
 
     private org.bukkit.Sound getSound() {
-
-        if (cachedSound != null) {
+        if (cachedSound != null || soundMissing) {
             return cachedSound;
         }
+        org.bukkit.Sound resolved;
         if (version == 8) {
-            return cachedSound = sound8 == null ? getSound("IRONGOLEM_DEATH") : getSound(sound8);
+            resolved = sound8 == null ? getSound("IRONGOLEM_DEATH") : getSound(sound8);
         } else if (version == 9 || version == 10 || version == 11 || version == 12) {
-            return cachedSound = sound912 == null ? getSound("ENTITY_IRONGOLEM_DEATH") : getSound(sound912);
+            resolved = sound912 == null ? getSound("ENTITY_IRONGOLEM_DEATH") : getSound(sound912);
         } else {
-            return cachedSound = sound13 == null ? getSound("ENTITY_IRON_GOLEM_DEATH") : getSound(sound13);
+            resolved = sound13 == null ? getSound("ENTITY_IRON_GOLEM_DEATH") : getSound(sound13);
         }
+        if (resolved == null) {
+            soundMissing = true;
+        }
+        return cachedSound = resolved;
     }
 
     private org.bukkit.Sound getSound(String name) {
         try {
-            return (org.bukkit.Sound) org.bukkit.Sound.class.getMethod("valueOf", String.class).invoke(null, name);
-        } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
-            throw new RuntimeException(e);
+            return (org.bukkit.Sound) org.bukkit.Sound.class.getField(name).get(null);
+        } catch (NoSuchFieldException | IllegalAccessException ignored) {
         }
+        try {
+            Object resolved = org.bukkit.Sound.class.getMethod("valueOf", String.class).invoke(null, name);
+            if (resolved instanceof org.bukkit.Sound) {
+                return (org.bukkit.Sound) resolved;
+            }
+        } catch (ReflectiveOperationException ignored) {
+        }
+        org.bukkit.Sound registrySound = findRegistrySound(name);
+        if (registrySound != null) {
+            return registrySound;
+        }
+        Bukkit.getLogger().warning("[WereWolfAPI] Sound not found: " + name);
+        return null;
+    }
+
+    private org.bukkit.Sound findRegistrySound(String name) {
+        try {
+            Object registryObject = org.bukkit.Registry.class.getField("SOUNDS").get(null);
+            if (!(registryObject instanceof Iterable)) {
+                return null;
+            }
+            String normalized = name.toLowerCase(java.util.Locale.ROOT);
+            for (Object entry : (Iterable<?>) registryObject) {
+                if (!(entry instanceof org.bukkit.Sound)) {
+                    continue;
+                }
+                org.bukkit.Sound sound = (org.bukkit.Sound) entry;
+                String key = soundKey(sound);
+                if (key == null) {
+                    continue;
+                }
+                String path = key.toLowerCase(java.util.Locale.ROOT);
+                if (path.startsWith("minecraft:")) {
+                    path = path.substring("minecraft:".length());
+                }
+                if (path.equals(normalized) || path.replace('.', '_').equals(normalized)) {
+                    return sound;
+                }
+            }
+        } catch (ReflectiveOperationException ignored) {
+        }
+        return null;
+    }
+
+    private String soundKey(org.bukkit.Sound sound) {
+        try {
+            Object key = sound.getClass().getMethod("getKey").invoke(sound);
+            return key == null ? null : String.valueOf(key);
+        } catch (ReflectiveOperationException ignored) {
+        }
+        try {
+            Object key = sound.getClass().getMethod("key").invoke(sound);
+            return key == null ? null : String.valueOf(key);
+        } catch (ReflectiveOperationException ignored) {
+        }
+        return null;
     }
 }
+
  

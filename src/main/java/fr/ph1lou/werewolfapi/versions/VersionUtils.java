@@ -60,8 +60,10 @@ public abstract class VersionUtils {
                 versionUtils = new VersionUtils_1_16();
             } else if (version == 20) {
                 versionUtils = new VersionUtils_1_20();
-            } else if (version >= 21) {
+            } else if (version >= 21 && version < 26) {
                 versionUtils = new VersionUtils_1_21();
+            } else if (version >= 26) {
+                versionUtils = new VersionUtils_26();
             }
         }
         return versionUtils;
