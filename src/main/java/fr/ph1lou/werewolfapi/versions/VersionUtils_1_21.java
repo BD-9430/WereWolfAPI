@@ -1,7 +1,12 @@
 package fr.ph1lou.werewolfapi.versions;
 
 import fr.ph1lou.werewolfapi.enums.PotionUtil;
+import org.bukkit.Bukkit;
+import org.bukkit.GameRule;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
@@ -12,12 +17,18 @@ import org.bukkit.potion.PotionType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class VersionUtils_1_21 extends VersionUtils_1_16 {
+
+    private static final int DEFAULT_FIRE_SPREAD_RADIUS = 128;
+    private static final Pattern VALID_KEY_PATTERN = Pattern.compile("^[a-z0-9/._-]+$");
 
     @Override
     public void addPlayerAbsorptionHealth(Player player, double health) {
@@ -75,20 +86,133 @@ public class VersionUtils_1_21 extends VersionUtils_1_16 {
         return effects;
     }
 
+    @Override
+    public <T> void setGameRuleValue(World world, String name, T value) {
+        if (world == null || name == null || value == null) {
+            return;
+        }
+        if (applyGameRule(world, name, value)) {
+            return;
+        }
+
+        String mappedName = name;
+        Object mappedValue = value;
+        switch (name) {
+            case "doFireTick":
+                mappedName = "fire_spread_radius_around_player";
+                if (value instanceof Boolean) {
+                    mappedValue = (Boolean) value ? DEFAULT_FIRE_SPREAD_RADIUS : 0;
+                }
+                break;
+            case "reducedDebugInfo":
+                mappedName = "reduced_debug_info";
+                break;
+            case "naturalRegeneration":
+                mappedName = "natural_health_regeneration";
+                break;
+            case "keepInventory":
+                mappedName = "keep_inventory";
+                break;
+            case "announceAdvancements":
+                mappedName = "show_advancement_messages";
+                break;
+            default:
+                break;
+        }
+        if (!mappedName.equals(name) && applyGameRule(world, mappedName, mappedValue)) {
+            return;
+        }
+        Bukkit.getLogger().warning("[WereWolfAPI] Unable to set gamerule " + name);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean applyGameRule(World world, String name, Object value) {
+        try {
+            GameRule<Object> gameRule = (GameRule<Object>) GameRule.getByName(name);
+            if (gameRule != null) {
+                world.setGameRule(gameRule, value);
+                return true;
+            }
+        } catch (IllegalArgumentException ignored) {
+        }
+        if (!VALID_KEY_PATTERN.matcher(name).matches()) {
+            return false;
+        }
+        GameRule<Object> registryRule = resolveRegistryGameRule(name);
+        if (registryRule == null) {
+            return false;
+        }
+        try {
+            world.setGameRule(registryRule, value);
+            return true;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static GameRule<Object> resolveRegistryGameRule(String name) {
+        try {
+            Field field = Registry.class.getField("GAME_RULE");
+            Object registry = field.get(null);
+            if (!(registry instanceof Registry)) {
+                return null;
+            }
+            Object rule = ((Registry<?>) registry).get(NamespacedKey.minecraft(name));
+            if (rule instanceof GameRule) {
+                return (GameRule<Object>) rule;
+            }
+        } catch (ReflectiveOperationException | IllegalArgumentException ignored) {
+        }
+        try {
+            Method method = GameRule.class.getMethod("getByName", String.class);
+            Object rule = method.invoke(null, name);
+            if (rule instanceof GameRule) {
+                return (GameRule<Object>) rule;
+            }
+        } catch (ReflectiveOperationException ignored) {
+        }
+        return null;
+    }
+
     @Nullable
     private static PotionType resolvePotionType(@Nullable String baseName, boolean extended, boolean upgraded) {
         if (baseName == null || baseName.isEmpty()) {
             return null;
         }
-        String candidate = upgraded ? "STRONG_" + baseName : extended ? "LONG_" + baseName : baseName;
+        String modernName = modernPotionName(baseName);
+        if (modernName == null) {
+            return PotionType.WATER;
+        }
+        String candidate = upgraded ? "STRONG_" + modernName : extended ? "LONG_" + modernName : modernName;
         try {
             return PotionType.valueOf(candidate);
         } catch (IllegalArgumentException ignored) {
         }
         try {
-            return PotionType.valueOf(baseName);
+            return PotionType.valueOf(modernName);
         } catch (IllegalArgumentException ignored) {
             return null;
+        }
+    }
+
+    @Nullable
+    private static String modernPotionName(String baseName) {
+        switch (baseName) {
+            case "REGEN":
+                return "REGENERATION";
+            case "SPEED":
+                return "SWIFTNESS";
+            case "JUMP":
+                return "LEAPING";
+            case "INSTANT_HEAL":
+                return "HEALING";
+            case "INSTANT_DAMAGE":
+                return "HARMING";
+            case "UNCRAFTABLE":
+                return null;
+            default:
+                return baseName;
         }
     }
 

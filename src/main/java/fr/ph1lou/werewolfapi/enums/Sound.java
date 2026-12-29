@@ -354,8 +354,9 @@ public enum Sound {
             }
         } catch (ReflectiveOperationException ignored) {
         }
-        Bukkit.getLogger().warning("[WereWolfPlugin] Sound not found: " + name);
+        Bukkit.getLogger().warning("[WereWolfAPI] Sound not found: " + name);
         return null;
     }
 }
+
  
